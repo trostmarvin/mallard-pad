@@ -53,6 +53,22 @@ describe('splitStatements', () => {
     expect(splitStatements("SELECT 'oops; no end")).toEqual(["SELECT 'oops; no end"]);
   });
 
+  it('ignores semicolons inside dollar-quoted strings', () => {
+    expect(splitStatements('SELECT $$a;b$$; SELECT 2')).toEqual(['SELECT $$a;b$$', 'SELECT 2']);
+  });
+
+  it('ignores semicolons inside tagged dollar quotes', () => {
+    expect(splitStatements('SELECT $q$a;$$b$q$; SELECT 2')).toEqual(['SELECT $q$a;$$b$q$', 'SELECT 2']);
+  });
+
+  it('does not treat a positional parameter as a dollar quote', () => {
+    expect(splitStatements('SELECT $1; SELECT 2')).toEqual(['SELECT $1', 'SELECT 2']);
+  });
+
+  it('handles an unterminated dollar quote', () => {
+    expect(splitStatements('SELECT $$open; forever')).toEqual(['SELECT $$open; forever']);
+  });
+
   it('drops empty statements from doubled semicolons and whitespace', () => {
     expect(splitStatements(';;  ;\nSELECT 1;;')).toEqual(['SELECT 1']);
   });
@@ -88,8 +104,15 @@ describe('readerFor / kindFromName', () => {
     expect(kindFromName('a.b.parquet')).toBe('parquet');
   });
 
+  it('kindFromName sees through a compression suffix', () => {
+    expect(kindFromName('data.csv.gz')).toBe('csv');
+    expect(kindFromName('events.json.zst')).toBe('json');
+    expect(kindFromName('logs.tsv.bz2')).toBe('tsv');
+  });
+
   it('kindFromName returns null for unsupported names', () => {
     expect(kindFromName('report.xlsx')).toBeNull();
     expect(kindFromName('noext')).toBeNull();
+    expect(kindFromName('archive.gz')).toBeNull();
   });
 });

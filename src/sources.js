@@ -76,7 +76,7 @@ export async function addFiles(files) {
 }
 
 export function openFilePicker() {
-  const input = el('input', { type: 'file', multiple: true, accept: '.csv,.tsv,.txt,.json,.jsonl,.ndjson,.parquet' });
+  const input = el('input', { type: 'file', multiple: true, accept: '.csv,.tsv,.txt,.json,.jsonl,.ndjson,.parquet,.gz,.zst,.bz2' });
   input.addEventListener('change', () => addFiles([...input.files]));
   input.click();
 }

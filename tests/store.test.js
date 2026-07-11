@@ -48,4 +48,15 @@ describe('store', () => {
     expect(stored).toHaveLength(200);
     expect(stored[0].sql).toBe('q0');
   });
+
+  it('reports failure instead of throwing when the write is rejected (quota)', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const setItem = vi.spyOn(localStorage, 'setItem').mockImplementation(() => {
+      throw new Error('QuotaExceededError');
+    });
+    expect(setSettings({ accent: 'teal', glow: true, sampleLoaded: false })).toBe(false);
+    expect(warn).toHaveBeenCalled();
+    setItem.mockRestore();
+    warn.mockRestore();
+  });
 });
