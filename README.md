@@ -1,11 +1,23 @@
-# Mallard Pad
+# 🦆 Mallard Pad
 
-A fully in-browser SQL sandbox for training and testing queries — named after
-the mallard, because the engine underneath is a duck
-([DuckDB-WASM](https://duckdb.org/docs/api/wasm/overview)). No backend: the
-query engine runs in a Web Worker, imported files persist in the browser's
-Origin Private File System (OPFS), and editor tabs / query history live in
-localStorage.
+A fully in-browser SQL scratch pad — named after the mallard, because the engine
+underneath is a duck ([DuckDB-WASM](https://duckdb.org/docs/api/wasm/overview)).
+No backend: the query engine runs in a Web Worker, imported files persist in the
+browser's Origin Private File System (OPFS), and editor tabs / query history live
+in localStorage.
+
+Good for:
+
+- **Exploratory data analysis** on smaller datasets — drop in a CSV / JSON /
+  Parquet file and start slicing it with SQL, no database to set up.
+- **Learning and practising SQL** — a zero-install scratch pad with a sample
+  dataset, schema-aware autocomplete, and instant results.
+- **Quick, throwaway queries** — prototype a query, export the result, close the
+  tab.
+
+Everything ships as static files — you can drop the built `dist/` on any static
+host and it just works. There's nothing to deploy, nothing to keep running, and
+your data never leaves the browser.
 
 Design: "SQL sandbox wireframe" Claude Design project (Nocturne design system).
 
@@ -15,9 +27,48 @@ Design: "SQL sandbox wireframe" Claude Design project (Nocturne design system).
 npm install
 npm run dev       # dev server
 npm run build     # production build into dist/
+npm run preview   # serve the production build locally
 npm test          # unit/integration tests (Vitest + jsdom)
 npm run coverage  # tests with coverage; fails below 80% on any metric
 ```
+
+## What's supported
+
+| Capability                                    | Status | Notes |
+| --------------------------------------------- | :----: | ----- |
+| Upload CSV / TSV / JSON / JSONL / Parquet     |   ✅   | Button or drag & drop anywhere; persisted in OPFS |
+| Paste CSV / JSON as text                      |   ✅   | Becomes a table |
+| Remote CSV / JSON / Parquet by URL            |   ✅   | Server must send CORS headers; Parquet fetched lazily via range requests |
+| Attach a read-only remote DuckDB over HTTP(S) |   ✅   | Read-only |
+| Sample dataset + example query                |   ✅   | `customers`, `orders`, `products` + `revenue.sql` |
+| Multi-tab editor, autocomplete, format, history |   ✅ | See [Features](#features) |
+| CSV export of results                         |   ✅   | Per result set |
+| Persist file-backed tables across reloads     |   ✅   | Raw bytes stored in OPFS, re-imported on boot |
+| Persist SQL-only tables (`CREATE TABLE …`)    |   ❌   | In-memory only; export or re-import as a file to keep |
+| Direct Postgres / MySQL connection            |   ❌   | Impossible from a browser — no raw TCP sockets ([why](#why-no-direct-postgresmysql-connection)) |
+| Writing back to an attached remote database   |   ❌   | Attachments are read-only |
+
+## Roadmap
+
+The plan is a **dual-mode** app from a single codebase:
+
+- **Static build** (`npm run build`) — the current default. Pure client-side,
+  hostable anywhere, no server. Cannot open direct connections to a database
+  server (browsers have no raw TCP), so it stays limited to files, HTTP(S) URLs,
+  and attached read-only DuckDB.
+- **Local mode** (`npm run dev`, or a future `npm start`) — when the app is run
+  locally it can also start a small **TCP proxy** alongside the dev server. The
+  browser talks to the proxy over HTTP/WebSocket, and the proxy speaks the
+  native Postgres/MySQL wire protocol to your database — enabling **direct
+  connections to live Postgres/MySQL** that the static build cannot offer.
+
+Planned work:
+
+- [ ] Local TCP proxy for direct Postgres connections (dev mode)
+- [ ] Extend the proxy to MySQL
+- [ ] Connection manager UI that hides proxy-backed connections in the static build
+- [ ] Save / export a table back to a file (make SQL-only tables durable)
+- [ ] Query results pagination for large result sets
 
 ## Features
 
@@ -42,9 +93,15 @@ npm run coverage  # tests with coverage; fails below 80% on any metric
 ## Why no direct Postgres/MySQL connection?
 
 Browsers cannot open raw TCP sockets, so a fully in-browser app cannot speak
-the Postgres/MySQL wire protocols. Options that do work today: remote
-CSV/JSON/Parquet over HTTP(S) and attaching a read-only DuckDB file over
-HTTP(S). Live Postgres would require a small HTTP proxy (not built yet).
+the Postgres/MySQL wire protocols. Options that work in the static build today:
+remote CSV/JSON/Parquet over HTTP(S) and attaching a read-only DuckDB file over
+HTTP(S).
+
+Live Postgres/MySQL requires a small proxy that translates HTTP/WebSocket to the
+native wire protocol. Because that proxy has to be a real process, it can only
+exist when the app is **run locally** — hence the dual-mode plan in the
+[Roadmap](#roadmap). The hosted static build will never offer direct database
+connections; the locally-run app will.
 
 ## Architecture
 
