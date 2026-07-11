@@ -1,5 +1,20 @@
 // localStorage-backed app state: sources metadata, editor tabs, history, settings.
-const KEY = 'quartz.v1.';
+const KEY = 'mallard.v1.';
+const OLD_KEY = 'quartz.v1.';
+
+// One-time migration from the pre-rename key prefix.
+try {
+  for (let i = localStorage.length - 1; i >= 0; i--) {
+    const k = localStorage.key(i);
+    if (k && k.startsWith(OLD_KEY)) {
+      const target = KEY + k.slice(OLD_KEY.length);
+      if (localStorage.getItem(target) === null) {
+        localStorage.setItem(target, localStorage.getItem(k));
+      }
+      localStorage.removeItem(k);
+    }
+  }
+} catch { /* storage unavailable */ }
 
 function load(name, fallback) {
   try {

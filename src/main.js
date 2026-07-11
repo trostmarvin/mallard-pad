@@ -1,4 +1,4 @@
-// Quartz — fully in-browser SQL sandbox on DuckDB-WASM.
+// Mallard Pad — fully in-browser SQL sandbox on DuckDB-WASM.
 import './styles.css';
 import { initDB, runStatement, getCatalog, duckdbVersion } from './db.js';
 import { splitStatements } from './sql-utils.js';

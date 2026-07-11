@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { getSources, setSources, getTabs, setTabs, getHistory, setHistory, getSettings, setSettings } from '../src/store.js';
 
 beforeEach(() => localStorage.clear());
@@ -25,8 +25,20 @@ describe('store', () => {
   });
 
   it('falls back on corrupted JSON', () => {
-    localStorage.setItem('quartz.v1.sources', '{nope');
+    localStorage.setItem('mallard.v1.sources', '{nope');
     expect(getSources()).toEqual([]);
+  });
+
+  it('migrates legacy quartz.v1.* keys on load without clobbering new ones', async () => {
+    localStorage.setItem('quartz.v1.history', '[{"sql":"old"}]');
+    localStorage.setItem('quartz.v1.settings', '{"accent":"rose"}');
+    localStorage.setItem('mallard.v1.settings', '{"accent":"teal"}');
+    vi.resetModules();
+    const fresh = await import('../src/store.js');
+    expect(fresh.getHistory()).toEqual([{ sql: 'old' }]);
+    expect(fresh.getSettings().accent).toBe('teal');
+    expect(localStorage.getItem('quartz.v1.history')).toBeNull();
+    expect(localStorage.getItem('quartz.v1.settings')).toBeNull();
   });
 
   it('caps history at 200 entries', () => {

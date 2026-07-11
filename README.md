@@ -1,9 +1,11 @@
-# Quartz — SQL Sandbox
+# Mallard Pad
 
-A fully in-browser SQL sandbox for training and testing queries. No backend: the
-query engine ([DuckDB-WASM](https://duckdb.org/docs/api/wasm/overview)) runs in a
-Web Worker, imported files persist in the browser's Origin Private File System
-(OPFS), and editor tabs / query history live in localStorage.
+A fully in-browser SQL sandbox for training and testing queries — named after
+the mallard, because the engine underneath is a duck
+([DuckDB-WASM](https://duckdb.org/docs/api/wasm/overview)). No backend: the
+query engine runs in a Web Worker, imported files persist in the browser's
+Origin Private File System (OPFS), and editor tabs / query history live in
+localStorage.
 
 Design: "SQL sandbox wireframe" Claude Design project (Nocturne design system).
 

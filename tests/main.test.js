@@ -98,7 +98,7 @@ describe('running queries', () => {
     const tabs = [...document.querySelectorAll('.rtab')].map((t) => t.textContent);
     expect(tabs[0]).toContain('Result 1');
     expect(tabs[1]).toContain('Result 2');
-    const history = JSON.parse(localStorage.getItem('quartz.v1.history'));
+    const history = JSON.parse(localStorage.getItem('mallard.v1.history'));
     expect(history[0]).toMatchObject({ sql: 'SELECT 1; SELECT 2', ok: true, rows: 3 });
     expect(dbMock.getCatalog).toHaveBeenCalled();
   });
@@ -135,7 +135,7 @@ describe('running queries', () => {
       if (!document.querySelector('.result-error')) throw new Error('no error yet');
     });
     expect(document.querySelector('.result-error').textContent).toContain('Catalog Error');
-    const history = JSON.parse(localStorage.getItem('quartz.v1.history'));
+    const history = JSON.parse(localStorage.getItem('mallard.v1.history'));
     expect(history[0].ok).toBe(false);
   });
 
@@ -167,7 +167,7 @@ describe('tabs', () => {
     document.getElementById('save-btn').click();
     expect(document.querySelector('.tab.active .tab-dirty')).toBeNull();
     expect(document.querySelector('.toast.ok').textContent).toContain('Saved');
-    const tabs = JSON.parse(localStorage.getItem('quartz.v1.tabs'));
+    const tabs = JSON.parse(localStorage.getItem('mallard.v1.tabs'));
     expect(tabs.list[0].saved).toBe('SELECT 42');
   });
 
@@ -255,7 +255,7 @@ describe('appearance', () => {
     await flush();
     expect(document.documentElement.style.getPropertyValue('--color-accent')).toBe('#57c2b3');
     expect(document.documentElement.style.getPropertyValue('--editor-glow')).toBe('var(--color-bg)');
-    const settings = JSON.parse(localStorage.getItem('quartz.v1.settings'));
+    const settings = JSON.parse(localStorage.getItem('mallard.v1.settings'));
     expect(settings).toMatchObject({ accent: 'teal', glow: false });
   });
 });
