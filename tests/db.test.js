@@ -62,8 +62,8 @@ describe('db', () => {
           { name: 'big', type: fakeType('Int64') },
           { name: 'huge', type: fakeType('Int64') },
           { name: 'd', type: fakeType('Decimal128(10, 2)', { scale: 2 }) },
-          { name: 'ts', type: fakeType('Timestamp<MICROSECOND>') },
-          { name: 'day', type: fakeType('Date32<DAY>') },
+          { name: 'ts', type: fakeType('Timestamp<MICROSECOND>', { unit: 2 }) },
+          { name: 'day', type: fakeType('Date32<DAY>', { unit: 0 }) },
           { name: 's', type: fakeType('Utf8') },
           { name: 'bin', type: fakeType('Binary') },
           { name: 'obj', type: fakeType('Struct') },
@@ -73,8 +73,10 @@ describe('db', () => {
           123n,
           9223372036854775807n,
           { toString: () => '2526200' },
-          Date.UTC(2025, 0, 21, 2, 0, 0),
-          Date.UTC(2025, 0, 21),
+          // MICROSECOND count for the target instant (bigint, as Arrow emits).
+          BigInt(Date.UTC(2025, 0, 21, 2, 0, 0)) * 1000n,
+          // DAY count for the target date.
+          Date.UTC(2025, 0, 21) / 86_400_000,
           'hi',
           new Uint8Array([0xde, 0xad]),
           { a: 1n },
@@ -96,6 +98,32 @@ describe('db', () => {
       expect(row[7]).toBe('\\xdead');
       expect(row[8]).toBe('{"a":"1"}');
       expect(r.rows[1]).toEqual([null, null, null, null, null, null, null, null, null]);
+    });
+
+    it('scales timestamps and dates by their arrow unit', async () => {
+      const instant = Date.UTC(2025, 0, 21, 2, 0, 0);
+      state.queryImpl = async () => fakeTable(
+        [
+          { name: 'sec', type: fakeType('Timestamp<SECOND>', { unit: 0 }) },
+          { name: 'milli', type: fakeType('Timestamp<MILLISECOND>', { unit: 1 }) },
+          { name: 'nano', type: fakeType('Timestamp<NANOSECOND>', { unit: 3 }) },
+          { name: 'msday', type: fakeType('Date64<MILLISECOND>', { unit: 1 }) },
+          { name: 'deflt', type: fakeType('Timestamp<MICROSECOND>') }, // no .unit → default µs
+        ],
+        [[
+          BigInt(instant) / 1000n,       // SECOND count
+          instant,                       // MILLISECOND count
+          BigInt(instant) * 1_000_000n,  // NANOSECOND count
+          instant,                       // Date as MILLISECOND count
+          BigInt(instant) * 1000n,       // MICROSECOND count via default
+        ]],
+      );
+      const r = await db.runStatement('SELECT times');
+      expect(r.rows[0][0]).toBe('2025-01-21 02:00:00');
+      expect(r.rows[0][1]).toBe('2025-01-21 02:00:00');
+      expect(r.rows[0][2]).toBe('2025-01-21 02:00:00');
+      expect(r.rows[0][3]).toBe('2025-01-21');
+      expect(r.rows[0][4]).toBe('2025-01-21 02:00:00');
     });
 
     it('scales huge decimals via string math and handles scale 0', async () => {
