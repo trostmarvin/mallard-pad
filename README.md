@@ -19,8 +19,6 @@ Everything ships as static files — you can drop the built `dist/` on any stati
 host and it just works. There's nothing to deploy, nothing to keep running, and
 your data never leaves the browser.
 
-Design: "SQL sandbox wireframe" Claude Design project (Nocturne design system).
-
 ## Run
 
 ```sh
