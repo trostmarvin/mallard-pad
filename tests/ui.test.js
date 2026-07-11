@@ -84,6 +84,32 @@ describe('showFloating / closeFloating', () => {
     closeFloating();
     expect(document.querySelector('.p2')).toBeNull();
   });
+
+  it('does not leave a stale document listener after closeFloating (menu-item path)', async () => {
+    const anchor = document.body.appendChild(el('button', {}, 'x'));
+    // Open A and let its document listener register.
+    showFloating(el('div', { class: 'pA' }), anchor);
+    await new Promise((r) => setTimeout(r, 1));
+    // Simulate a menu item / Clear button closing the popover directly.
+    closeFloating();
+    expect(document.querySelector('.pA')).toBeNull();
+
+    // Open B and let its own listener register.
+    const nodeB = el('div', { class: 'pB' }, 'b');
+    showFloating(nodeB, anchor);
+    await new Promise((r) => setTimeout(r, 1));
+    // A mousedown INSIDE B must not close B (A's stale listener would have).
+    nodeB.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+    expect(document.querySelector('.pB')).toBeTruthy();
+  });
+
+  it('still closes on outside mousedown (regression guard)', async () => {
+    const anchor = document.body.appendChild(el('button', {}, 'x'));
+    showFloating(el('div', { class: 'pC' }), anchor);
+    await new Promise((r) => setTimeout(r, 1));
+    document.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+    expect(document.querySelector('.pC')).toBeNull();
+  });
 });
 
 describe('menu', () => {

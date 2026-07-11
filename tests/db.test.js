@@ -91,7 +91,7 @@ describe('db', () => {
       expect(row[0]).toBe(7);
       expect(row[1]).toBe(123);
       expect(row[2]).toBe('9223372036854775807');
-      expect(row[3]).toBe(25262);
+      expect(row[3]).toBe('25262.00');
       expect(row[4]).toBe('2025-01-21 02:00:00');
       expect(row[5]).toBe('2025-01-21');
       expect(row[6]).toBe('hi');
@@ -126,23 +126,33 @@ describe('db', () => {
       expect(r.rows[0][4]).toBe('2025-01-21 02:00:00');
     });
 
-    it('scales huge decimals via string math and handles scale 0', async () => {
+    it('scales decimals via exact string math and handles scale 0', async () => {
       state.queryImpl = async () => fakeTable(
         [
           { name: 'huge', type: fakeType('Decimal128(38, 2)', { scale: 2 }) },
-          { name: 'neg', type: fakeType('Decimal128(38, 2)', { scale: 2 }) },
+          { name: 'hugeNeg', type: fakeType('Decimal128(38, 2)', { scale: 2 }) },
           { name: 'whole', type: fakeType('Decimal128(10, 0)', { scale: 0 }) },
+          { name: 'trailing', type: fakeType('Decimal128(10, 2)', { scale: 2 }) },
+          { name: 'sub', type: fakeType('Decimal128(10, 2)', { scale: 2 }) },
+          { name: 'smallNeg', type: fakeType('Decimal128(10, 2)', { scale: 2 }) },
         ],
         [[
           { toString: () => '12345678901234567890123' },
           { toString: () => '-12345678901234567890123' },
           { toString: () => '42' },
+          { toString: () => '110' },   // 1.10 — trailing zero preserved
+          { toString: () => '5' },     // 0.05 — magnitude < 1
+          { toString: () => '-105' },  // -1.05 — negative small
         ]],
       );
       const r = await db.runStatement('SELECT decs');
+      // scale>0 values are consistently exact strings with the full scale kept.
       expect(r.rows[0][0]).toBe('123456789012345678901.23');
       expect(r.rows[0][1]).toBe('-123456789012345678901.23');
       expect(r.rows[0][2]).toBe(42);
+      expect(r.rows[0][3]).toBe('1.10');
+      expect(r.rows[0][4]).toBe('0.05');
+      expect(r.rows[0][5]).toBe('-1.05');
     });
 
     it('getCatalog groups columns into tables per database', async () => {

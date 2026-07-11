@@ -73,8 +73,8 @@ function decimalConverter(scale) {
     if (v === null || v === undefined) return null;
     const unscaled = BigInt(v.toString());
     if (scale === 0) return jsValue(unscaled);
-    const num = Number(unscaled) / 10 ** scale;
-    if (Number.isSafeInteger(Number(unscaled))) return Number(num.toFixed(scale));
+    // Exact string math for ALL scale>0 values: consistent string type and
+    // full scale preserved (trailing zeros kept, no float precision loss).
     const s = unscaled.toString();
     const neg = s.startsWith('-');
     const digits = (neg ? s.slice(1) : s).padStart(scale + 1, '0');

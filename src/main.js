@@ -208,6 +208,12 @@ async function refreshSchema() {
 let running = false;
 
 function isBareCount(res) {
+  // TRAP: this misclassifies a legitimate `SELECT count(*) AS "Count"` — any
+  // single-column result set whose one column is literally named `Count` is
+  // treated as a "rows affected" tally rather than a real result set, so it is
+  // never rendered as a table. This is the shape DuckDB returns for DML row
+  // counts, so we accept the false positive rather than plumb through a
+  // statement-kind flag. Renaming the column (e.g. `AS n`) side-steps it.
   return res.columns.length === 1 && res.columns[0] === 'Count';
 }
 
@@ -220,35 +226,76 @@ async function runSQL(sqlText) {
   runBtn.disabled = true;
   const t0 = performance.now();
   const statements = splitStatements(script);
+  // Accumulate outside the try so the catch/finally can still render whatever
+  // ran before a later statement failed (statements 1…N-1 commit individually).
   const resultSets = [];
   let affected = 0;
   let plainOk = 0;
+  let ranCount = 0;   // statements that executed successfully
+  let failure = null; // { message } if a statement threw
+  // finally guarantees the re-entrancy lock is released even if a render/history
+  // call below throws — otherwise `running` would stay true and wedge the button.
   try {
-    for (const stmt of statements) {
-      const res = await runStatement(stmt);
-      if (isBareCount(res)) {
-        affected += Number(res.rows[0]?.[0] ?? 0);
-        plainOk++;
-      } else if (res.columns.length > 0) {
-        resultSets.push({ ...res, label: `Result ${resultSets.length + 1}` });
-      } else {
-        plainOk++;
+    try {
+      for (const stmt of statements) {
+        const res = await runStatement(stmt);
+        if (isBareCount(res)) {
+          affected += Number(res.rows[0]?.[0] ?? 0);
+          plainOk++;
+        } else if (res.columns.length > 0) {
+          resultSets.push({ ...res, label: `Result ${resultSets.length + 1}` });
+        } else {
+          plainOk++;
+        }
+        ranCount++;
       }
+    } catch (e) {
+      failure = { message: String(e.message || e).replace(/^Error:\s*/, '') };
     }
+
     const totalMs = performance.now() - t0;
     const totalRows = resultSets.reduce((n, r) => n + r.rowCount, 0);
-    if (resultSets.length) {
+
+    if (failure) {
+      // A statement failed. If earlier statements already produced result sets,
+      // keep them on screen (they ran and committed) and surface the error as a
+      // toast rather than blowing the whole panel away with showError.
+      const failedAt = ranCount + 1;
+      const detail = `Statement ${failedAt} of ${statements.length} failed: ${failure.message}`;
+      if (resultSets.length) {
+        showResults(resultSets, { status: `${ranCount} statement${ranCount === 1 ? '' : 's'} ran · ${detail}` });
+        toast(detail, 'error', 10000);
+      } else if (ranCount > 0) {
+        // Earlier statements ran but produced no result sets (DDL/DML) — show a
+        // status line noting they ran, plus the error.
+        const parts = [`${ranCount} statement${ranCount === 1 ? '' : 's'} ran`];
+        if (affected) parts.push(`${affected.toLocaleString('en-US')} rows affected`);
+        showError(`${parts.join(' · ')}\n${detail}`);
+      } else {
+        showError(failure.message);
+      }
+      pushHistory({ sql: script, ts: Date.now(), ms: Math.round(totalMs), rows: totalRows, ok: false });
+    } else if (resultSets.length) {
       showResults(resultSets);
+      pushHistory({ sql: script, ts: Date.now(), ms: Math.round(totalMs), rows: totalRows, ok: true });
     } else {
       const parts = [`${statements.length} statement${statements.length === 1 ? '' : 's'} OK`];
       if (affected) parts.push(`${affected.toLocaleString('en-US')} rows affected`);
       showResults([], { status: parts.join(' · ') });
+      pushHistory({ sql: script, ts: Date.now(), ms: Math.round(totalMs), rows: totalRows, ok: true });
     }
-    pushHistory({ sql: script, ts: Date.now(), ms: Math.round(totalMs), rows: totalRows, ok: true });
-    await refreshSchema();
-  } catch (e) {
-    showError(String(e.message || e).replace(/^Error:\s*/, ''));
-    pushHistory({ sql: script, ts: Date.now(), ms: Math.round(performance.now() - t0), rows: 0, ok: false });
+
+    // Schema must refresh after EVERY run, success or failure — e.g.
+    // `CREATE TABLE a; SELECT bad;` creates `a` even though the run fails, and
+    // the sidebar/autocomplete must reflect it. Guarded on engineReady so it
+    // can't run (or throw) before the engine finished booting.
+    if (engineReady) {
+      try {
+        await refreshSchema();
+      } catch (e) {
+        console.error('Schema refresh failed:', e);
+      }
+    }
   } finally {
     running = false;
     runBtn.disabled = false;
