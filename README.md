@@ -6,15 +6,13 @@ No backend: the query engine runs in a Web Worker, imported files persist in the
 browser's Origin Private File System (OPFS), and editor tabs / query history live
 in localStorage.
 
-<p align="center">
-  <img width="1255" alt="Mallard Pad — SQL editor, schema sidebar, and results panel" src="https://github.com/user-attachments/assets/ed1c0aca-26a5-41d8-8056-712f7c004978" />
-</p>
-<p align="center">
-  <img width="1255" alt="Sources sidebar — upload files, paste, remote URLs, or the sample dataset" src="https://github.com/user-attachments/assets/40fcc115-660e-429a-a1dd-33d4db0cc53f" />
-</p>
-<p align="center">
-  <img width="1255" alt="Re-Run old queries." src="https://github.com/user-attachments/assets/1777c99d-ec77-42df-a083-7f15cf79c40c" />
-</p>
+<table>
+  <tr>
+    <td><img alt="Mallard Pad — SQL editor, schema sidebar, and results panel" src="https://github.com/user-attachments/assets/ed1c0aca-26a5-41d8-8056-712f7c004978" /></td>
+    <td><img alt="Sources sidebar — upload files, paste, remote URLs, or the sample dataset" src="https://github.com/user-attachments/assets/40fcc115-660e-429a-a1dd-33d4db0cc53f" /></td>
+    <td><img alt="Re-run old queries from history" src="https://github.com/user-attachments/assets/1777c99d-ec77-42df-a083-7f15cf79c40c" /></td>
+  </tr>
+</table>
 
 Good for:
 
