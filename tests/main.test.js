@@ -139,6 +139,63 @@ describe('running queries', () => {
     expect(history[0].ok).toBe(false);
   });
 
+  it('keeps earlier result sets on screen and surfaces the error when a later statement fails', async () => {
+    editorState.doc = 'SELECT 1; SELECT bad';
+    dbMock.runStatement.mockClear();
+    dbMock.runStatement
+      .mockResolvedValueOnce(selectResult(['a'], [['x']]))
+      .mockRejectedValueOnce(new Error('Catalog Error: bad'));
+    document.getElementById('run-btn').click();
+    await vi.waitFor(() => {
+      if (!document.querySelector('.rtab')) throw new Error('no results yet');
+    });
+    // the earlier result set is still rendered
+    expect(document.querySelector('.rtab').textContent).toContain('Result 1');
+    // the error is surfaced (status line + toast)
+    await vi.waitFor(() => {
+      const errToast = document.querySelector('.toast.err');
+      if (!errToast) throw new Error('no error toast');
+      expect(errToast.textContent).toContain('Statement 2 of 2 failed');
+      expect(errToast.textContent).toContain('Catalog Error: bad');
+    });
+    // a failed run still logs ok:false
+    const history = JSON.parse(localStorage.getItem('mallard.v1.history'));
+    expect(history[0]).toMatchObject({ sql: 'SELECT 1; SELECT bad', ok: false });
+  });
+
+  it('still refreshes the schema when a statement fails mid-script', async () => {
+    editorState.doc = 'CREATE TABLE a(x int); SELECT bad';
+    dbMock.runStatement.mockClear();
+    dbMock.getCatalog.mockClear();
+    dbMock.runStatement
+      .mockResolvedValueOnce(selectResult([], []))
+      .mockRejectedValueOnce(new Error('Catalog Error: bad'));
+    document.getElementById('run-btn').click();
+    // refreshSchema (observable via getCatalog) runs even though the run failed
+    await vi.waitFor(() => {
+      if (!dbMock.getCatalog.mock.calls.length) throw new Error('schema not refreshed');
+    });
+    const history = JSON.parse(localStorage.getItem('mallard.v1.history'));
+    expect(history[0].ok).toBe(false);
+  });
+
+  it('treats a real SELECT ... AS "Count" as rows-affected (isBareCount trap)', async () => {
+    // Pins CURRENT behavior: a single-column result set literally named `Count`
+    // is classified as a rows-affected tally, not rendered as a table. This is
+    // the DML row-count shape DuckDB returns; a genuine `SELECT count(*) AS
+    // "Count"` collides with it. See isBareCount() comment in main.js.
+    editorState.doc = 'SELECT count(*) AS "Count" FROM t';
+    dbMock.runStatement.mockClear();
+    dbMock.runStatement.mockResolvedValueOnce({ ...selectResult(['Count'], [[7]]), numeric: [true] });
+    document.getElementById('run-btn').click();
+    await vi.waitFor(() => {
+      if (!document.body.textContent.includes('1 statement OK')) throw new Error('no status');
+    });
+    // no result table was rendered — it was counted as 7 rows affected
+    expect(document.querySelector('.rtab')).toBeNull();
+    expect(document.body.textContent).toContain('7 rows affected');
+  });
+
   it('ignores empty scripts', async () => {
     editorState.doc = '   ';
     dbMock.runStatement.mockClear();
@@ -298,5 +355,35 @@ describe('results panel resize', () => {
     document.dispatchEvent(new MouseEvent('mousemove', { clientY: 300, bubbles: true }));
     document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
     expect(results.style.height).toBe('200px');
+  });
+});
+
+describe('boot with a failing engine', () => {
+  it('surfaces the failure and leaves the toolbar disabled instead of crashing', async () => {
+    // Re-import main.js fresh with an initDB that rejects. The default suite
+    // boots main.js in its own beforeAll with a resolving initDB, so we reset
+    // modules and re-mock to isolate the failure path.
+    vi.resetModules();
+    const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
+    document.body.innerHTML = html.match(/<body>([\s\S]*)<script type="module"/)[1];
+    localStorage.clear();
+
+    dbMock.initDB.mockRejectedValueOnce(new Error('WASM boot failed'));
+    dbMock.getCatalog.mockClear();
+
+    await import('../src/main.js');
+
+    // an error toast surfaces rather than an unhandled rejection crashing boot
+    await vi.waitFor(() => {
+      const errToast = document.querySelector('.toast.err');
+      if (!errToast) throw new Error('no error toast');
+      expect(errToast.textContent).toContain('Engine failed to start');
+      expect(errToast.textContent).toContain('WASM boot failed');
+    });
+    // toolbar stays disabled (index.html ships the buttons disabled; boot never
+    // enabled them because the engine never came up)
+    expect(document.getElementById('run-btn').disabled).toBe(true);
+    // schema was never refreshed because the engine isn't ready
+    expect(dbMock.getCatalog).not.toHaveBeenCalled();
   });
 });

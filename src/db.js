@@ -46,14 +46,35 @@ function fmtTimestamp(ms) {
   return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())} ${time}`;
 }
 
+// Scale a raw timestamp value (bigint or number, in `unit`) to epoch ms.
+// Arrow TimeUnit: 0=SECOND, 1=MILLISECOND, 2=MICROSECOND, 3=NANOSECOND.
+// DuckDB's default TIMESTAMP is MICROSECOND, so that's the fallback.
+function timestampToMs(v, unit) {
+  const b = typeof v === 'bigint' ? v : BigInt(Math.trunc(Number(v)));
+  switch (unit) {
+    case 0: return Number(b * 1000n);       // SECOND
+    case 1: return Number(b);               // MILLISECOND
+    case 3: return Number(b / 1_000_000n);  // NANOSECOND (sub-ms truncated)
+    case 2:                                 // MICROSECOND
+    default: return Number(b / 1000n);      // sub-ms truncated
+  }
+}
+
+// Scale a raw date value (bigint or number, in `unit`) to epoch ms.
+// Arrow DateUnit: 0=DAY, 1=MILLISECOND. DuckDB's DATE is a DAY count.
+function dateToMs(v, unit) {
+  const b = typeof v === 'bigint' ? v : BigInt(Math.trunc(Number(v)));
+  return unit === 1 ? Number(b) : Number(b * 86_400_000n); // MILLISECOND : DAY
+}
+
 // Decimal values arrive as unscaled 128-bit integers — apply the type's scale.
 function decimalConverter(scale) {
   return (v) => {
     if (v === null || v === undefined) return null;
     const unscaled = BigInt(v.toString());
     if (scale === 0) return jsValue(unscaled);
-    const num = Number(unscaled) / 10 ** scale;
-    if (Number.isSafeInteger(Number(unscaled))) return Number(num.toFixed(scale));
+    // Exact string math for ALL scale>0 values: consistent string type and
+    // full scale preserved (trailing zeros kept, no float precision loss).
     const s = unscaled.toString();
     const neg = s.startsWith('-');
     const digits = (neg ? s.slice(1) : s).padStart(scale + 1, '0');
@@ -64,8 +85,11 @@ function decimalConverter(scale) {
 function converterFor(type) {
   const t = String(type).toLowerCase();
   if (t.startsWith('decimal')) return decimalConverter(type.scale ?? 0);
-  if (t.startsWith('timestamp')) return (v) => (v == null ? null : fmtTimestamp(Number(v)));
-  if (t.startsWith('date')) return (v) => (v == null ? null : fmtTimestamp(Number(v)).slice(0, 10));
+  // `type` may be an Arrow type object (carrying `.unit`) or a lowercased
+  // string at some call sites — read the unit off the object, else default.
+  const unit = typeof type === 'object' && type !== null ? type.unit : undefined;
+  if (t.startsWith('timestamp')) return (v) => (v == null ? null : fmtTimestamp(timestampToMs(v, unit)));
+  if (t.startsWith('date')) return (v) => (v == null ? null : fmtTimestamp(dateToMs(v, unit)).slice(0, 10));
   return jsValue;
 }
 

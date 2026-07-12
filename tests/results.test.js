@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { showResults, showError, clearResults } from '../src/results.js';
 
 function res(overrides = {}) {
@@ -76,6 +76,13 @@ describe('results rendering', () => {
 });
 
 describe('CSV export', () => {
+  const realCreate = globalThis.URL.createObjectURL;
+  const realRevoke = globalThis.URL.revokeObjectURL;
+  afterEach(() => {
+    globalThis.URL.createObjectURL = realCreate;
+    globalThis.URL.revokeObjectURL = realRevoke;
+  });
+
   it('escapes quotes, commas and newlines; nulls become empty', async () => {
     let blob;
     globalThis.URL.createObjectURL = vi.fn((b) => { blob = b; return 'blob:x'; });
@@ -91,11 +98,15 @@ describe('CSV export', () => {
     document.querySelector('.results-meta .btn-ghost').click();
 
     expect(clickSpy).toHaveBeenCalled();
-    const text = await blob.text();
-    expect(text.split('\n')[0]).toBe('a,b');
-    expect(text).toContain('plain,"has,comma"');
-    expect(text).toContain('"has""quote",');
-    expect(text).toContain('"multi\nline",x');
+    // Excel-friendly: raw bytes lead with the UTF-8 BOM (EF BB BF). blob.text()
+    // decodes via TextDecoder which strips the BOM, so check the bytes directly.
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    expect([bytes[0], bytes[1], bytes[2]]).toEqual([0xEF, 0xBB, 0xBF]);
+    const body = await blob.text(); // BOM already stripped by TextDecoder
+    expect(body.split('\r\n')[0]).toBe('a,b'); // CRLF row terminators
+    expect(body).toContain('plain,"has,comma"');
+    expect(body).toContain('"has""quote",');
+    expect(body).toContain('"multi\nline",x'); // embedded newline in data stays as-is inside quotes
     expect(document.querySelector('.toast.ok').textContent).toContain('Exported 3 rows');
     clickSpy.mockRestore();
   });

@@ -25,8 +25,16 @@ function load(name, fallback) {
   }
 }
 
+// Returns false if the write failed (e.g. quota exceeded) so callers can react
+// rather than losing data silently.
 function save(name, value) {
-  try { localStorage.setItem(KEY + name, JSON.stringify(value)); } catch { /* quota */ }
+  try {
+    localStorage.setItem(KEY + name, JSON.stringify(value));
+    return true;
+  } catch (e) {
+    console.warn(`Could not persist ${name} — storage may be full.`, e);
+    return false;
+  }
 }
 
 // sources: [{id, type: 'file'|'url'|'attach', fileName?, url?, kind, table}]

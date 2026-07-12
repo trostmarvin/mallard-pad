@@ -43,8 +43,10 @@ export function toast(message, kind = 'info', ms = 3800) {
 }
 
 let openFloating = null;
+let openFloatingOnDoc = null;
 
 export function closeFloating() {
+  if (openFloatingOnDoc) { document.removeEventListener('mousedown', openFloatingOnDoc); openFloatingOnDoc = null; }
   if (openFloating) { openFloating.remove(); openFloating = null; }
 }
 
@@ -58,9 +60,12 @@ export function showFloating(node, anchorEl, { alignRight = false } = {}) {
   document.getElementById('overlay-root').append(node);
   openFloating = node;
   setTimeout(() => {
+    // If this floating element was closed/replaced before the timer fired, do nothing.
+    if (openFloating !== node) return;
     const onDoc = (e) => {
-      if (!node.contains(e.target)) { closeFloating(); document.removeEventListener('mousedown', onDoc); }
+      if (!node.contains(e.target)) closeFloating();
     };
+    openFloatingOnDoc = onDoc;
     document.addEventListener('mousedown', onDoc);
   }, 0);
   return node;

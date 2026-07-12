@@ -39,6 +39,14 @@ export function splitStatements(sql) {
       }
       cur += sql.slice(i, j);
       i = j;
+    } else if (c === '$' && /^\$[A-Za-z0-9_]*\$/.test(sql.slice(i))) {
+      // Dollar-quoted string ($tag$ ... $tag$ or $$ ... $$) — semicolons inside
+      // are literal. A bare `$1` positional param fails the regex (no closing $).
+      const tag = /^\$[A-Za-z0-9_]*\$/.exec(sql.slice(i))[0];
+      const close = sql.indexOf(tag, i + tag.length);
+      const j = close === -1 ? n : close + tag.length;
+      cur += sql.slice(i, j);
+      i = j;
     } else if (c === ';') {
       if (cur.trim()) out.push(cur.trim());
       cur = '';
@@ -67,6 +75,9 @@ export function readerFor(kind) {
 }
 
 export function kindFromName(name) {
-  const ext = name.split('.').pop().toLowerCase();
+  // Strip a trailing compression suffix so `data.csv.gz` reads as csv — DuckDB
+  // decompresses gzip/zstd/bzip2 transparently from the extension.
+  const cleaned = name.toLowerCase().replace(/\.(gz|zst|bz2)$/, '');
+  const ext = cleaned.split('.').pop();
   return READERS[ext] ? ext : null;
 }
