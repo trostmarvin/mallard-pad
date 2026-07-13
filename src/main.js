@@ -552,11 +552,22 @@ async function boot() {
     for (const id of ['run-btn', 'save-btn', 'format-btn', 'history-btn']) {
       document.getElementById(id).disabled = false;
     }
-    await restoreSources();
-    await refreshSchema();
   } catch (e) {
     toast(`Engine failed to start: ${e.message}`, 'error', 10000);
     console.error(e);
+  }
+
+  // Restore persisted sources and refresh the sidebar/autocomplete. Keep this
+  // separate from engine init so a schema-refresh failure is not reported as an
+  // engine-startup failure.
+  if (engineReady) {
+    try {
+      await restoreSources();
+      await refreshSchema();
+    } catch (e) {
+      toast(`Could not load sources: ${e.message}`, 'error', 10000);
+      console.error(e);
+    }
   }
 }
 

@@ -387,3 +387,25 @@ describe('boot with a failing engine', () => {
     expect(dbMock.getCatalog).not.toHaveBeenCalled();
   });
 });
+
+describe('boot with a failing schema refresh', () => {
+  it('surfaces the refresh failure and still enables the toolbar', async () => {
+    vi.resetModules();
+    const html = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
+    document.body.innerHTML = html.match(/<body>([\s\S]*)<script type="module"/)[1];
+    localStorage.clear();
+
+    dbMock.getCatalog.mockRejectedValueOnce(new Error('Catalog refresh failed'));
+
+    await import('../src/main.js');
+
+    await vi.waitFor(() => {
+      const errToast = document.querySelector('.toast.err');
+      if (!errToast) throw new Error('no error toast');
+      expect(errToast.textContent).toContain('Could not load sources');
+      expect(errToast.textContent).toContain('Catalog refresh failed');
+    });
+    // engine did start, so the toolbar is enabled
+    expect(document.getElementById('run-btn').disabled).toBe(false);
+  });
+});
