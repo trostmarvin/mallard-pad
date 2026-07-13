@@ -143,9 +143,12 @@ function exportCSV(res) {
   // (RFC 4180 line endings).
   const blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
+  const url = URL.createObjectURL(blob);
+  a.href = url;
   a.download = `${res.label.toLowerCase().replaceAll(' ', '-')}.csv`;
   a.click();
-  URL.revokeObjectURL(a.href);
+  // Revoke on the next tick so the browser has time to start the download before
+  // the blob URL is invalidated; revoking synchronously can fail in some cases.
+  setTimeout(() => URL.revokeObjectURL(url), 0);
   toast(`Exported ${res.rowCount.toLocaleString('en-US')} rows`, 'ok');
 }

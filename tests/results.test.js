@@ -110,4 +110,24 @@ describe('CSV export', () => {
     expect(document.querySelector('.toast.ok').textContent).toContain('Exported 3 rows');
     clickSpy.mockRestore();
   });
+
+  it('revokes the blob URL after the click so the browser can start the download', () => {
+    vi.useFakeTimers();
+    try {
+      globalThis.URL.createObjectURL = vi.fn(() => 'blob:export');
+      const revoke = globalThis.URL.revokeObjectURL = vi.fn();
+      const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+
+      showResults([res()]);
+      document.querySelector('.results-meta .btn-ghost').click();
+
+      // URL must still be valid at click time so the browser can start the download.
+      expect(revoke).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(0);
+      expect(revoke).toHaveBeenCalledWith('blob:export');
+      clickSpy.mockRestore();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
