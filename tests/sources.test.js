@@ -165,6 +165,16 @@ describe('connect dialog', () => {
     expect(dbMock.attachRemoteDuckDB).toHaveBeenCalledWith('https://x.test/warehouse.duckdb', 'my_warehouse');
     expect(getSources()[0]).toMatchObject({ type: 'attach', table: 'my_warehouse' });
   });
+
+  it('deduplicates the default alias when an attach source already exists', async () => {
+    setSources([{ id: 'a1', type: 'attach', url: 'https://x.test/first.duckdb', kind: '', table: 'remote', label: 'remote' }]);
+    openConnectDialog();
+    document.querySelector('input.input').value = 'https://x.test/second.duckdb';
+    // leave alias blank so the default 'remote' is used; it should dedupe to remote_2
+    document.querySelector('.dialog-actions .btn-primary').click();
+    await flush();
+    expect(dbMock.attachRemoteDuckDB).toHaveBeenCalledWith('https://x.test/second.duckdb', 'remote_2');
+  });
 });
 
 describe('loadSample', () => {
