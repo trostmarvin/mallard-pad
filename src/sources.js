@@ -29,6 +29,15 @@ function sanitizeTableName(raw) {
   return `${base}_${i}`;
 }
 
+function sanitizeAlias(raw) {
+  const base = (raw || 'remote').toLowerCase().replace(/[^a-z0-9_]+/g, '_').replace(/^_+|_+$/g, '') || 'remote';
+  const taken = new Set(getSources().filter((s) => s.type === 'attach').map((s) => s.table));
+  if (!taken.has(base)) return base;
+  let i = 2;
+  while (taken.has(`${base}_${i}`)) i++;
+  return `${base}_${i}`;
+}
+
 // ── restore on boot ──────────────────────────────────────
 export async function restoreSources() {
   const sources = getSources();
@@ -169,7 +178,7 @@ export function openConnectDialog() {
         action: async () => {
           const url = urlInput.value.trim();
           if (!url) { toast('Enter a database URL', 'error'); return true; }
-          const alias = (aliasInput.value.trim() || 'remote').toLowerCase().replace(/[^a-z0-9_]+/g, '_');
+          const alias = sanitizeAlias(aliasInput.value.trim());
           try {
             await attachRemoteDuckDB(url, alias);
             setSources([...getSources(), { id: crypto.randomUUID(), type: 'attach', url, table: alias, label: alias }]);
