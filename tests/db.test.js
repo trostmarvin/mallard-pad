@@ -100,6 +100,14 @@ describe('db', () => {
       expect(r.rows[1]).toEqual([null, null, null, null, null, null, null, null, null]);
     });
 
+    it('falls back to String when JSON.stringify throws for a circular object', async () => {
+      const circular = { a: 1 };
+      circular.self = circular;
+      state.queryImpl = async () => fakeTable([{ name: 'obj', type: fakeType('Struct') }], [[circular]]);
+      const r = await db.runStatement('SELECT obj');
+      expect(r.rows[0][0]).toBe('[object Object]');
+    });
+
     it('scales timestamps and dates by their arrow unit', async () => {
       const instant = Date.UTC(2025, 0, 21, 2, 0, 0);
       state.queryImpl = async () => fakeTable(
